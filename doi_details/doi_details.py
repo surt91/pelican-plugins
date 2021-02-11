@@ -136,6 +136,8 @@ def publication_list(peli):
             "comment": pub.get("comment", None),
             "related": pub.get("related", None),
             "supplementary": pub.get("supplementary", None),
+            "bonus": pub.get("bonus", None),
+            "alphabetical": pub.get("alphabetical", None),
             "arxiv_long": arxiv_long,
             "pdf": pdf,
             "title": json["title"],
