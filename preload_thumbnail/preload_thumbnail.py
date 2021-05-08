@@ -123,7 +123,11 @@ def get_dominant_color(image_file):
         r = rgb[0:2]
         g = rgb[2:4]
         b = rgb[4:6]
-        return "#{}{}{}".format(r, g, b)
+        if "rgba" in line:
+            a = rgb[6:8]
+        else:
+            a = ""
+        return "#{}{}{}{}".format(r, g, b, a)
 
 
 def get_image_size(image_file):
