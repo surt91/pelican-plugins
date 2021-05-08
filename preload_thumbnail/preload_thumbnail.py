@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 def start_postprocess(path, context):
+    logger.debug(f"create thumbnails for {path}")
     if 'IMAGE_PROCESS_DIR' not in context:
         context['IMAGE_PROCESS_DIR'] = 'thumbnails'
 
@@ -36,20 +37,15 @@ def replace_images(f, settings):
         image_source = img["src"]
         url_path, filename = os.path.split(image_source)
 
-        for f in settings['generated_content']:
-            if os.path.basename(img['src']) in f:
-                image_local = settings['generated_content'][f].source_path
-                basename = image_local.split("/")[-1]
-                thumbnail_local = basename[:basename.rfind(".")] + ".jpg"
-                thumbnail_local = os.path.join(
-                    settings['OUTPUT_PATH'],
-                    os.path.dirname(settings['generated_content'][f].save_as),
-                    process_dir,
-                    thumbnail_local
-                )
-                break
-        else:
-            continue
+        url_path = url_path.lstrip(settings['SITEURL']).lstrip("/")
+        image_local = os.path.join(settings['PATH'], url_path, filename)
+        basename = filename.split("/")[-1]
+        thumbnail_local = basename[:basename.rfind(".")] + ".jpg"
+        thumbnail_local = os.path.join(
+            settings['OUTPUT_PATH'],
+            process_dir,
+            thumbnail_local
+        )
 
         image_class = img.get("class", [])
         image_alt = img.get("alt", "")
