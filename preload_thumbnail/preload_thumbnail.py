@@ -97,12 +97,16 @@ def create_thumbnail(infile, outfile):
         # print(" ".join(cmd))
         call(cmd)
 
-        obj = {}
-        obj["color"] = get_dominant_color(outfile)
-        obj["width"], obj["height"] = get_image_size(infile)
-
-        with open(outfile + ".json", "w") as f:
-            json.dump(obj, f)
+        # this seems to happen for svg sometimes?
+        try:
+            obj = {}
+            obj["color"] = get_dominant_color(outfile)
+            obj["width"], obj["height"] = get_image_size(infile)
+        except CalledProcessError:
+            logger.warning(f"could not determine geometry or color of {filename}")
+        else:
+            with open(outfile + ".json", "w") as f:
+                json.dump(obj, f)
 
 
 def get_dominant_color(image_file):
