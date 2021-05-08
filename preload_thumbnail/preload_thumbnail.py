@@ -4,7 +4,7 @@
 # </div>
 
 import os
-from subprocess import call, check_output
+from subprocess import call, check_output, CalledProcessError
 import logging
 import base64
 import json
@@ -71,10 +71,15 @@ def replace_images(f, settings):
         new_img["alt"] = image_alt
 
         # the information of the original image is saved under the thumbnail
-        img_width, img_height = get_image_size(thumbnail_local)
-        if "icon" not in image_class:
-            new_img["width"] = img_width
-            new_img["height"] = img_height
+        try:
+            img_width, img_height = get_image_size(thumbnail_local)
+            if "icon" not in image_class:
+                new_img["width"] = img_width
+                new_img["height"] = img_height
+        except CalledProcessError:
+            # this seems to happen for svg sometimes?
+            logger.warning(f"could not determine geometry of {filename}")
+            pass
 
         div_tag.append(new_img)
 
