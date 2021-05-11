@@ -87,8 +87,8 @@ class Tipue_Search_JSON_Generator(object):
 
         pages = self.context['pages'] + self.context['articles']
 
-        for article in self.context['articles']:
-            pages += article.translations
+        # for article in self.context['articles']:
+        #     pages += article.translations
 
         for srclink in self.tpages:
             self.create_tpage_node(srclink)
@@ -96,7 +96,7 @@ class Tipue_Search_JSON_Generator(object):
         for page in pages:
             self.create_json_node(page)
         root_node = {'pages': self.json_nodes}
-        
+
         root_node_js = 'var tipuesearch = ' + json.dumps(root_node, separators=(',', ':'), ensure_ascii=False) + ';'
 
         with open(path, 'w', encoding='utf-8') as fd:
