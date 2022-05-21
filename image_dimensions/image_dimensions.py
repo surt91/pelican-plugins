@@ -45,10 +45,11 @@ def add_dimensions(f, settings):
 @lru_cache(100000)
 def get_image_size(image_file):
     out = check_output(["identify", "-format", "%[fx:w]x%[fx:h] ", image_file]).decode("utf-8").strip()
-    # gifs will generate one size per frame, the last frame should be the total size
-    out = out.split()[-1]
-    w, h = out.split("x")
-    w, h = int(w), int(h)
+    # gifs will generate one size per frame, the largest frame should be the total size
+    w, h = 0, 0
+    for o in out.split():
+        w_new, h_new = o.split("x")
+        w, h = max(w, int(w_new)), max(h, int(h_new))
 
     logger.debug(f"{image_file}: {w}x{h}")
 
