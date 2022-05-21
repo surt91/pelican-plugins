@@ -1,5 +1,5 @@
 import os
-from subprocess import check_output, CalledProcessError
+from subprocess import TimeoutExpired, check_output, CalledProcessError
 import logging
 from functools import lru_cache
 
@@ -34,7 +34,7 @@ def add_dimensions(f, settings):
             img_width, img_height = get_image_size(image_local)
             img["width"] = img_width
             img["height"] = img_height
-        except CalledProcessError:
+        except (CalledProcessError, TimeoutExpired):
             # this seems to happen for svg sometimes?
             logger.warning(f"could not determine geometry of {filename}")
             pass
@@ -44,7 +44,8 @@ def add_dimensions(f, settings):
 
 @lru_cache(100000)
 def get_image_size(image_file):
-    out = check_output(["identify", "-format", "%[fx:w]x%[fx:h] ", image_file]).decode("utf-8").strip()
+    # if we wait more than 5 seconds, there is something wrong
+    out = check_output(["identify", "-format", "%[fx:w]x%[fx:h] ", image_file], timeout=5).decode("utf-8").strip()
     # gifs will generate one size per frame, the largest frame should be the total size
     w, h = 0, 0
     for o in out.split():
