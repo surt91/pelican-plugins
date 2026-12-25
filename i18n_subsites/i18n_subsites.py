@@ -23,6 +23,7 @@ import gettext
 import locale
 
 from pelican import signals
+from pelican.contents import Content
 from pelican.generators import ArticlesGenerator, PagesGenerator
 from pelican.settings import configure_settings
 try:
@@ -382,6 +383,18 @@ def save_main_static_files(static_generator):
         _MAIN_STATIC_FILES = static_generator.staticfiles
 
 
+def forget_rendered_contents():
+    '''Clear the memoized contents and summaries
+
+    Other plugins, e.g., render_math, may have accessed them before the URLs
+    were overridden, such that they still contain links to the wrong site.
+    '''
+    for name in ('get_content', 'get_summary'):
+        cache = getattr(Content.__dict__.get(name), 'cache', None)
+        if cache is not None:
+            cache.clear()
+
+
 def update_generators():
     '''Update the context of all generators
 
@@ -394,6 +407,7 @@ def update_generators():
         interlink_static_files(generator)
         interlink_removed_content(generator)
         interlink_translated_content(generator)
+    forget_rendered_contents()
 
 
 def get_pelican_cls(settings):

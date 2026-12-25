@@ -35,6 +35,14 @@ def doi2json(doi):
     return json
 
 
+def publication_year(json):
+    # not every publication has every kind of date
+    for key in ("published", "published-print", "published-online"):
+        if key in json:
+            return json[key]["date-parts"][0][0]
+    raise KeyError("no publication date for doi {}".format(json.get("DOI")))
+
+
 def arxiv2json(arxiv):
     # we should obey arxives rate limits: 4 requests per second
     # https://arxiv.org/help/api/tou
@@ -90,7 +98,7 @@ def details(generator):
 
         article.doi_title = json["title"]
         article.doi_journal = json["container-title"]
-        article.doi_year = json["published-online"]["date-parts"][0][0]
+        article.doi_year = publication_year(json)
         article.doi_authors = ", ".join(" ".join([author["given"], author["family"]]) for author in json["author"])
         article.doi_volume = json["volume"]
         try:
@@ -111,7 +119,7 @@ def publication_list(peli):
     for pub in pubs:
         try:
             doi = pub["doi"]
-        except AttributeError:
+        except KeyError:
             continue
 
         json = doi2json(doi)
@@ -142,7 +150,7 @@ def publication_list(peli):
             "pdf": pdf,
             "title": json["title"],
             "journal": json["container-title"],
-            "year": json["published-online"]["date-parts"][0][0],
+            "year": publication_year(json),
             "authors": ", ".join(" ".join([author["given"], author["family"]]) for author in json["author"]),
             "volume": json["volume"],
             "number": doi_number,
@@ -163,7 +171,7 @@ def preprint_list(peli):
     for pub in pubs:
         try:
             arxiv = pub["arxiv"]
-        except AttributeError:
+        except KeyError:
             continue
 
         arxiv_data = arxiv2json(arxiv)

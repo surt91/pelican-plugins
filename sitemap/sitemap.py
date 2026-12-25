@@ -15,7 +15,7 @@ import logging
 
 from datetime import datetime
 from codecs import open
-from pytz import timezone
+from dateutil.tz import gettz
 
 from pelican import signals, contents
 from pelican.utils import get_date
@@ -67,7 +67,7 @@ class SitemapGenerator(object):
 
         self.default_timezone = settings.get('TIMEZONE', 'UTC')
         self.timezone = getattr(self, 'timezone', self.default_timezone)
-        self.timezone = timezone(self.timezone)
+        self.timezone = gettz(self.timezone)
 
         self.format = 'xml'
 
