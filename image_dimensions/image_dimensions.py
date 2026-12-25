@@ -28,7 +28,17 @@ def start_postprocess(path, context):
 def add_dimensions(html, settings):
     # only touch the img tags: parsing and serializing the whole document with
     # BeautifulSoup leads to invalid closing tags like </meta> or </link>
-    return IMG_TAG.sub(lambda match: add_dimensions_to_tag(match.group(0), settings), html)
+    seen = set()
+
+    def replace(match):
+        tag = add_dimensions_to_tag(match.group(0), settings)
+        # the first image is probably visible immediately
+        if seen and "loading=" not in tag:
+            tag = tag.replace("<img", '<img loading="lazy"', 1)
+        seen.add(tag)
+        return tag
+
+    return IMG_TAG.sub(replace, html)
 
 
 def local_path(image_source, settings):

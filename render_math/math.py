@@ -228,10 +228,6 @@ def configure_typogrify(pelicanobj, mathjax_settings):
 
     try:
         import typogrify
-        from distutils.version import LooseVersion
-
-        if LooseVersion(typogrify.__version__) < LooseVersion('2.0.7'):
-            raise TypeError('Incorrect version of Typogrify')
 
         from typogrify.filters import typogrify
 

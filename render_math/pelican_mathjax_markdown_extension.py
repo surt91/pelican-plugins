@@ -10,7 +10,7 @@ citizen" of the blog
 
 import markdown
 
-from markdown.util import etree
+from xml.etree import ElementTree as etree
 from markdown.util import AtomicString
 
 class PelicanMathJaxPattern(markdown.inlinepatterns.Pattern):
@@ -23,7 +23,7 @@ class PelicanMathJaxPattern(markdown.inlinepatterns.Pattern):
         self.tag = tag
 
     def handleMatch(self, m):
-        node = markdown.util.etree.Element(self.tag)
+        node = etree.Element(self.tag)
         node.set('class', self.math_tag_class)
 
         prefix = '\\(' if m.group('prefix') == '$' else m.group('prefix')
@@ -49,7 +49,7 @@ class PelicanMathJaxCorrectDisplayMath(markdown.treeprocessors.Treeprocessor):
         current_idx = 0
 
         for idx in div_math:
-            el = markdown.util.etree.Element('p')
+            el = etree.Element('p')
             el.text = text
             el.extend(children[current_idx:idx])
 
@@ -64,7 +64,7 @@ class PelicanMathJaxCorrectDisplayMath(markdown.treeprocessors.Treeprocessor):
             insert_idx += 1
             current_idx = idx+1
 
-        el = markdown.util.etree.Element('p')
+        el = etree.Element('p')
         el.text = text
         el.extend(children[current_idx:])
 

@@ -5,45 +5,109 @@ DOI details Plugin for Pelican
 
 This plugin adds details for articles referenced by a DOI
 """
+import json
+import logging
+import os
 from time import sleep
 from xml.etree import ElementTree
 
 import requests
 from requests.adapters import HTTPAdapter
-from requests.packages.urllib3.util.retry import Retry
+from urllib3.util.retry import Retry
 
 from pelican import signals
 
+
+logger = logging.getLogger(__name__)
 
 http = requests.Session()
 retries = Retry(total=5, backoff_factor=2, status_forcelist=[429, 500, 502, 503, 504])
 http.mount("https://", HTTPAdapter(max_retries=retries))
 
+# the fields of the crossref response we are interested in
+DOI_FIELDS = (
+    "DOI", "title", "container-title", "author", "volume", "article-number", "page",
+    "published", "published-print", "published-online", "is-referenced-by-count",
+)
+
+
+class Cache:
+    """Save the responses in the json file DOI_CACHE, which should be committed,
+    such that a build does not depend on (rate limited) external services.
+
+    Entries do not expire, set the environment variable DOI_REFRESH=1 to update
+    all of them. If this fails, the old entry is used.
+    """
+
+    def __init__(self):
+        self.path = None
+        self.data = {}
+        self.refreshed = set()
+
+    def load(self, peli):
+        self.path = peli.settings.get("DOI_CACHE")
+        if self.path and os.path.exists(self.path):
+            with open(self.path, encoding="utf-8") as f:
+                self.data = json.load(f)
+
+    def get(self, key, fetch):
+        refresh = os.environ.get("DOI_REFRESH") == "1" and key not in self.refreshed
+        if key in self.data and not refresh:
+            return self.data[key]
+
+        try:
+            self.data[key] = fetch()
+        except Exception as e:
+            if key not in self.data:
+                raise RuntimeError("could not get the details of {}: {}".format(key, e)) from e
+            logger.warning("could not refresh %s, use the cached entry: %s", key, e)
+            return self.data[key]
+
+        self.refreshed.add(key)
+        self.save()
+        return self.data[key]
+
+    def save(self):
+        if not self.path:
+            return
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=1, sort_keys=True, ensure_ascii=False)
+            f.write("\n")
+
+
+cache = Cache()
+
 
 def doi2json(doi):
+    return cache.get("doi:" + doi, lambda: fetch_doi(doi))
+
+
+def arxiv2json(arxiv):
+    return cache.get("arxiv:" + arxiv, lambda: fetch_arxiv(arxiv))
+
+
+def fetch_doi(doi):
     # -LH "Accept: application/vnd.citationstyles.csl+json" https://doi.org/10.1103/PhysRevE.96.062101
     url = 'https://doi.org/{}'.format(doi)
 
     r = http.get(url, headers={'Accept': 'application/vnd.citationstyles.csl+json'})
+    r.raise_for_status()
+    response = r.json()
 
-    try:
-        json = r.json()
-    except:
-        print("error for doi", doi, ":", r)
-        json = {}
-
-    return json
+    data = {key: response[key] for key in DOI_FIELDS if key in response}
+    data["author"] = [{"given": a["given"], "family": a["family"]} for a in response["author"]]
+    return data
 
 
-def publication_year(json):
+def publication_year(data):
     # not every publication has every kind of date
     for key in ("published", "published-print", "published-online"):
-        if key in json:
-            return json[key]["date-parts"][0][0]
-    raise KeyError("no publication date for doi {}".format(json.get("DOI")))
+        if key in data:
+            return data[key]["date-parts"][0][0]
+    raise KeyError("no publication date for doi {}".format(data.get("DOI")))
 
 
-def arxiv2json(arxiv):
+def fetch_arxiv(arxiv):
     # we should obey arxives rate limits: 4 requests per second
     # https://arxiv.org/help/api/tou
     sleep(0.25)
@@ -52,6 +116,7 @@ def arxiv2json(arxiv):
     url = 'https://export.arxiv.org/api/query?id_list={}'.format(arxiv)
 
     r = http.get(url)
+    r.raise_for_status()
     root = ElementTree.fromstring(r.content)
 
     for child in root:
@@ -94,18 +159,18 @@ def details(generator):
         except AttributeError:
             continue
 
-        json = doi2json(doi)
+        data = doi2json(doi)
 
-        article.doi_title = json["title"]
-        article.doi_journal = json["container-title"]
-        article.doi_year = publication_year(json)
-        article.doi_authors = ", ".join(" ".join([author["given"], author["family"]]) for author in json["author"])
-        article.doi_volume = json["volume"]
+        article.doi_title = data["title"]
+        article.doi_journal = data["container-title"]
+        article.doi_year = publication_year(data)
+        article.doi_authors = ", ".join(" ".join([author["given"], author["family"]]) for author in data["author"])
+        article.doi_volume = data["volume"]
         try:
-            article.doi_number = json["article-number"]
+            article.doi_number = data["article-number"]
         except KeyError:
-            article.doi_number = json["page"]
-        article.doi_cites = json["is-referenced-by-count"]
+            article.doi_number = data["page"]
+        article.doi_cites = data["is-referenced-by-count"]
 
 
 def publication_list(peli):
@@ -122,12 +187,12 @@ def publication_list(peli):
         except KeyError:
             continue
 
-        json = doi2json(doi)
+        data = doi2json(doi)
 
         try:
-            doi_number = json["article-number"]
+            doi_number = data["article-number"]
         except KeyError:
-            doi_number = json["page"]
+            doi_number = data["page"]
 
         arxiv = pub.get("arxiv", None)
         if arxiv:
@@ -148,13 +213,13 @@ def publication_list(peli):
             "alphabetical": pub.get("alphabetical", None),
             "arxiv_long": arxiv_long,
             "pdf": pdf,
-            "title": json["title"],
-            "journal": json["container-title"],
-            "year": publication_year(json),
-            "authors": ", ".join(" ".join([author["given"], author["family"]]) for author in json["author"]),
-            "volume": json["volume"],
+            "title": data["title"],
+            "journal": data["container-title"],
+            "year": publication_year(data),
+            "authors": ", ".join(" ".join([author["given"], author["family"]]) for author in data["author"]),
+            "volume": data["volume"],
             "number": doi_number,
-            "num_citations": json["is-referenced-by-count"],
+            "num_citations": data["is-referenced-by-count"],
         }
 
         peli.settings["publication_details"].append(pub_info)
@@ -194,6 +259,7 @@ def preprint_list(peli):
 
 
 def register():
+    signals.initialized.connect(cache.load)
     signals.initialized.connect(publication_list)
     signals.initialized.connect(preprint_list)
     signals.article_generator_finalized.connect(details)
